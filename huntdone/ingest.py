@@ -9,8 +9,7 @@ def main():
     for board in boards:
         try:
             jobs=fetch_board(board)
-            with store.tx() as c:
-                for j in jobs:store.upsert(c,j)
+            store.refresh_board(board,jobs)
             print(f"{board['company']}: {len(jobs)} fetched")
         except Exception as e:print(f"{board.get('company','Board')}: {type(e).__name__}; existing catalog retained")
         time.sleep(.5)

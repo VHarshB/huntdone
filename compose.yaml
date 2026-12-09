@@ -1,0 +1,44 @@
+# Single-host staging. Use HTTPS reverse proxy in front of port 8000.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: huntdone
+      POSTGRES_USER: huntdone
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U huntdone -d huntdone']
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+  web:
+    build: .
+    env_file: .env
+    environment:
+      HD_DATA: /data
+    ports:
+      - '127.0.0.1:8000:8000'
+    volumes:
+      - artifacts:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+  worker:
+    build: .
+    command: [python, -m, huntdone.worker]
+    env_file: .env
+    environment:
+      HD_DATA: /data
+    volumes:
+      - artifacts:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  database:
+  artifacts:

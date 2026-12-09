@@ -24,3 +24,11 @@
 ## Test boundary
 
 Local API tests and actual Chromium-generated sample PDFs were run. UI tests use a fixture forwarding browser requests to the ASGI API, because normal Chromium navigation to localhost and test domains is blocked. No API keys, personal resume, Google data, Stripe accounts or live employer connections were used. Exact Python requirements are recorded, but no fresh network dependency installation or Windows launcher test was possible. Do not market the product as production-ready or accept payment before closing these gates and the master spec's human-reviewed quality/commercial gates.
+
+## Catalog foundation update
+
+Provider parsing, location evidence, structured salary periods, bounded Lever pagination, conservative authorization conditions, board snapshot reconciliation and evidence-bound PDF readiness have been improved. The automated tests use mocked provider responses; no real source permissions or live provider behavior have been established. Full production launch remains blocked. See CATALOG_FOUNDATION.md.
+
+## Horizon frontend update
+
+Rebuilt the entire existing frontend with a shared dark visual system. Original mark and approved three brand colors retained. Landing preview has working local fictional role selection; it is not a live embed. Browser fixture tests responsive layout, dialogs, multipart upload, job/PDF actions, reduced-motion and pointer-reactive lighting. No production integration has been changed. See UI_REDESIGN.md.

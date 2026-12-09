@@ -1,8 +1,12 @@
+# Consolidated staging integration candidate
+
+See [release status](docs/RELEASE_STATUS.md) and [production runbook](docs/PRODUCTION_RUNBOOK.md) for the new PostgreSQL, Stripe, scheduler, auth and AI paths. The original local prototype instructions below remain valid in default demo mode. Historical statements about unimplemented integrations below refer to the prior baseline, not the added staging paths. Live payments remain blocked by default; this is not a certified production launch.
+
 # huntdone.
 
 Your job search deserves an ending.
 
-**Local, runnable V1 engineering prototype — not a paid production release.** The proposed product is $15 once, 15 days, up to 100 qualified opportunities, with individually prepared resumes. The application uses manual employer submission and explicit Mark applied / Dismiss / Undo actions. It is independent of the private CareerOS repository and contains no private career files or credentials.
+**Local, runnable catalog-foundation engineering prototype — not a paid production release.** The proposed product is $15 once, 15 days, up to 100 qualified opportunities, with individually prepared resumes. The application uses manual employer submission and explicit Mark applied / Dismiss / Undo actions. It is independent of the private CareerOS repository and contains no private career files or credentials.
 
 ## Start (Windows)
 
@@ -56,7 +60,7 @@ Demo mode intentionally isolates fictional jobs. For local experiments with expl
 [{"provider":"greenhouse","slug":"APPROVED_BOARD_SLUG","company":"Approved employer","country":"US"}]
 ```
 
-Supported adapters: Greenhouse, Lever, Ashby. Run `python -m huntdone.ingest` using the virtualenv; then start the web app with the same environment. Live calls, actual source permission, broad coverage and job-level verification are untested. Board presence is not proof that an employer still accepts applications; listings are gated by a 24-hour catalog freshness window. The current conservative normalizer leaves compensation, start date and authorization unresolved unless known; opt in to unresolved matches. The catalog supports source IDs but cross-provider deduplication and robust closure/replacement policy need work. Do not publicly deploy or sell matches until these are addressed.
+Supported adapters: Greenhouse, Lever, Ashby. Run `python -m huntdone.ingest` using the virtualenv; then start the web app with the same environment. Live calls, actual source permission, broad coverage and job-level verification are untested. Board presence is not proof that an employer still accepts applications; listings are gated by a 24-hour catalog freshness window. The catalog-foundation release reads Lever requirements lists and paginated results, validates provider-specific direct posting URLs, derives job country from job-level evidence, and uses supported structured USD salary intervals. Unknown start dates and authorization remain unresolved; explicitly opt in to uncertain matches. Successful complete snapshots retire missing postings without deleting application history. Failed snapshots retain prior records. Stale or changed postings cannot silently reuse a ready PDF. Cross-provider identity, independent live application-page verification, broader compensation/timing extraction, and quota replacement remain open. Do not publicly deploy or sell matches until these are addressed.
 
 ## Architecture and decisions
 
@@ -81,3 +85,11 @@ The planned Next.js/Supabase architecture was not used in this build because npm
 Browser fixture: `python -m tests.browser_check` (or `python tests/browser_check.py` with PYTHONPATH set to repo root). It injects the actual UI into Chromium and forwards API calls through the ASGI test client because direct browser navigation is restricted in the build environment. It verifies controls, not real cookie transport, network downloads or embedded PDF viewer behavior. A real browser smoke test on the local server is still required on Windows.
 
 **No payment collection is implemented or enabled.** The $15 is a proposed offer only. No job placement promises, real employer submissions, email sending or external tracker integration. See implementation status for more detail.
+
+See `docs/CATALOG_FOUNDATION.md` for the release scope, regression evidence and upgrade instructions.
+
+## Horizon UI redesign
+
+The marketing site and workspace now use a shared midnight/ivory/electric-lime visual language. The landing page uses a full-width diffused light field, fluted light texture, realistic shadows, a pointer-responsive highlight, and an interactive fictional product preview. Profile, matches, applications, auth and PDF dialogs share the same styling. No remote fonts or logos are required. See `docs/UI_REDESIGN.md` for the visual review, installation and verification boundary.
+
+Run `python -m tests.visual_review visual-review` to capture the browser fixture. The output contains fictional data only. Do not commit screenshot or runtime artifacts.

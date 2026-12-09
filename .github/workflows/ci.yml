@@ -1,0 +1,27 @@
+name: HuntDone checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: testonly
+          POSTGRES_DB: huntdone_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U test" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-production.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest -q
+        env:
+          HD_TEST_POSTGRES: postgresql://test:testonly@127.0.0.1:5432/huntdone_test
+      - run: node --check web/app.js

@@ -19,7 +19,7 @@ credentials.json
 *.pfx
 
 # HuntDone data, private inputs, and generated documents
-/var/
+var/
 /data/
 /instance/
 uploads/

@@ -1,0 +1,11 @@
+.git
+.venv
+var
+.env*
+__pycache__
+**/__pycache__
+.pytest_cache
+*.pdf
+*.docx
+*.sqlite*
+*.zip
