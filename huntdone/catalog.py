@@ -1,6 +1,5 @@
 import re, hashlib, html, json, os
-from urllib.parse import urlparse
-import httpx
+from .source_policy import get_items, job_country, posting_url, compensation
 SKILLS=['Python','Java','JavaScript','TypeScript','React','Next.js','Node.js','FastAPI','Django','Spring Boot','SQL','PostgreSQL','MongoDB','Redis','Docker','Kubernetes','AWS','Git','REST APIs','C++','C#','Go','Rust','Linux','Testing','Machine Learning','PyTorch','TensorFlow','HTML','CSS','Selenium','Distributed Systems']
 def has(text, term):
     return bool(re.search(r'(?<![\w])'+re.escape(term)+r'(?![\w])',text,re.I))
@@ -22,17 +21,35 @@ def fetch_board(board):
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',slug): raise ValueError('Invalid board slug')
     urls={'greenhouse':f'https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true','lever':f'https://api.lever.co/v0/postings/{slug}?mode=json','ashby':f'https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true'}
     if provider not in urls: raise ValueError('Unsupported provider')
-    r=httpx.get(urls[provider],timeout=15,follow_redirects=False); r.raise_for_status(); raw=r.json(); items=raw if provider=='lever' else raw['jobs']; out=[]
+    items=get_items(provider,urls[provider]); out=[]; seen=set()
     for item in items:
-        if provider=='greenhouse': title=item['title']; location=item.get('location',{}).get('name',''); desc=clean_html(item.get('content')); url=item.get('absolute_url'); id=str(item['id'])
-        elif provider=='lever': title=item['text']; location=item.get('categories',{}).get('location',''); desc=clean_html(item.get('descriptionPlain') or item.get('description')); url=item.get('applyUrl') or item.get('hostedUrl'); id=item['id']
-        else: title=item['title']; location=item.get('location',''); desc=clean_html(item.get('descriptionPlain') or item.get('descriptionHtml')); url=item.get('applyUrl') or item.get('jobUrl'); id=item.get('id') or digest(url or '')
-        if not url or urlparse(url).scheme!='https' or not desc: continue
-        host=urlparse(url).hostname or ''
-        if not any(host==x or host.endswith('.'+x) for x in ['greenhouse.io','lever.co','ashbyhq.com']): continue
-        if not re.search(r'engineer|developer|software|data scientist|machine learning',title,re.I): continue
-        kind='internship' if re.search(r'\bintern\b|internship|co-op',title,re.I) else 'fulltime'
-        out.append(dict(id=provider+':'+slug+':'+str(id),company=board['company'],title=title,location=location,kind=kind,description=desc[:25000],requirements=skills(desc),url=url,verified=True,demo=False,pay='Not stated',pay_min=None,country=board.get('country','unknown'),timing_known=False,auth_known=False))
+        if provider=='greenhouse':
+            if item.get('internal_job_id') is None and 'internal_job_id' in item: continue
+            title=item.get('title'); location=(item.get('location') or {}).get('name',''); desc=clean_html(item.get('content')); url=item.get('absolute_url'); id=item.get('id'); explicit=None; commitment=''
+        elif provider=='lever':
+            categories=item.get('categories') or {}; title=item.get('text'); location=categories.get('location',''); url=item.get('applyUrl') or item.get('hostedUrl'); id=item.get('id'); explicit=item.get('country'); commitment=categories.get('commitment','')
+            chunks=[item.get('descriptionPlain') or item.get('description'), item.get('additionalPlain') or item.get('additional')]
+            for group in item.get('lists') or []:
+                if isinstance(group,dict): chunks.extend([group.get('text'),group.get('content')])
+            desc=clean_html(' '.join(str(x) for x in chunks if x))
+        else:
+            if item.get('isListed') is not True: continue
+            title=item.get('title'); location=item.get('location',''); desc=clean_html(item.get('descriptionPlain') or item.get('descriptionHtml')); url=item.get('applyUrl') or item.get('jobUrl'); id=item.get('id'); explicit=((item.get('address') or {}).get('postalAddress') or {}).get('addressCountry'); commitment=item.get('employmentType','')
+            # Ashby's public response does not always include an ID; use its posting path.
+            if not id and isinstance(url,str):
+                from urllib.parse import urlsplit
+                id=urlsplit(url).path.rstrip('/').removesuffix('/apply').rsplit('/',1)[-1]
+        if not isinstance(title,str) or not title.strip() or not id or not desc: continue
+        url=posting_url(provider,slug,url,id)
+        if not url or not re.search(r'engineer|developer|software|data scientist|machine learning',title,re.I): continue
+        commitment=re.sub(r'[^a-z]','',str(commitment).lower())
+        if commitment in ('contract','contractor','temporary','parttime') and not re.search(r'\bintern\b|internship|co-op',title,re.I): continue
+        kind='internship' if commitment in ('intern','internship','coop') or re.search(r'\bintern\b|internship|co-op',title,re.I) else 'fulltime'
+        country=job_country(explicit,location); pay,pay_min=compensation(provider,item,kind)
+        key=provider+':'+slug+':'+str(id)
+        if key in seen: raise ValueError('Duplicate posting identity in snapshot')
+        seen.add(key)
+        out.append(dict(id=key,company=board['company'],title=title,location=location,kind=kind,description=desc[:25000],requirements=skills(desc),url=url,verified=True,verification_kind='listed_on_employer_board',demo=False,pay=pay,pay_min=pay_min,country=country,timing_known=False,auth_known=False))
     return out
 
 def rank(profile,job):
@@ -41,11 +58,18 @@ def rank(profile,job):
     if not job['demo'] and job.get('country')!='US': return None
     if re.search(r'\b(senior|staff|principal|director|manager|lead)\b',title,re.I): return None
     if re.search(r'\b(?:[3-9]|\d{2})\+?\s+years? (?:of )?(?:professional|industry|work) experience',desc,re.I): return None
-    if prefs.get('authorization')=='temporary' and re.search(r'\b(?:US|U\.S\.) citizens? only|must be (?:a )?U\.?S\.? citizen|no (?:visa )?sponsorship|security clearance required',desc,re.I): return None
+    if re.search(r'\b(?:US|U\.S\.) citizens? only|must be (?:a )?U\.?S\.? citizen|security clearance required|(?:active|current) security clearance',desc,re.I):
+        if prefs.get('authorization')=='temporary': return None
+        reasons.append('Citizenship or clearance requirement needs confirmation')
+    if prefs.get('authorization')=='temporary':
+        if re.search(r'\b(?:no|cannot accept|does not accept|not eligible for)\s+(?:F-1\s+)?(?:CPT|OPT)\b|\b(?:CPT|OPT)\s+(?:not accepted|not supported|ineligible)\b',desc,re.I): return None
+        if re.search(r'\bno (?:visa )?sponsorship|\b(?:cannot|will not|does not) (?:provide |offer )?(?:visa )?sponsor',desc,re.I):
+            reasons.append('Employer restricts sponsorship; temporary authorization compatibility needs confirmation')
     if job['kind']=='internship' and re.search(r'return(?:ing)? to school|return(?:ing)? to (?:university|college)',desc,re.I):
-        grad=prefs.get('graduation',''); end=re.search(r'\b(?:summer|fall) (20\d{2})',title+' '+desc,re.I)
-        if end and grad and grad <= end.group(1)+'-08': return None
-        if not end: reasons.append('Return-to-school timing needs confirmation')
+        grad=prefs.get('graduation',''); end=re.search(r'\b(spring|summer|fall) (20\d{2})',title+' '+desc,re.I)
+        if end and re.fullmatch(r'20\d{2}-(?:0[1-9]|1[0-2])',grad):
+            if grad <= end.group(2)+'-'+{'spring':'05','summer':'08','fall':'12'}[end.group(1).lower()]: return None
+        else: reasons.append('Return-to-school timing needs confirmation')
     loc=prefs.get('location','').strip()
     if loc and loc.lower() not in ('anywhere in the us','anywhere','united states') and loc.lower() not in job['location'].lower(): return None
     floor=prefs.get('intern_pay',0) if job['kind']=='internship' else prefs.get('annual_pay',0)
