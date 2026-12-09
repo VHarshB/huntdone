@@ -49,6 +49,17 @@ CREATE INDEX IF NOT EXISTS matches_user ON matches(uid,state);
             for j in example_jobs(): self.upsert(c,j)
     def upsert(self,c,j):
         version=digest(json.dumps(j,sort_keys=True));c.execute('INSERT INTO jobs VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,version=excluded.version,seen=excluded.seen',(j['id'],json.dumps(j),version,time.time()))
+    def refresh_board(self,board,jobs):
+        """Reconcile only a successful complete snapshot; retain historical rows."""
+        prefix=board['provider']+':'+board['slug']+':'
+        incoming={j['id'] for j in jobs}
+        if len(incoming)!=len(jobs) or any(not j['id'].startswith(prefix) or j.get('demo') for j in jobs):
+            raise ValueError('Invalid snapshot identity')
+        with self.tx() as c:
+            for j in jobs:self.upsert(c,j)
+            for row in c.execute('SELECT id FROM jobs WHERE substr(id,1,?)=? AND seen>0',(len(prefix),prefix)).fetchall():
+                if row['id'] not in incoming:
+                    c.execute('UPDATE jobs SET seen=0 WHERE id=?',(row['id'],))
     def save_profile(self,uid,text,prefs):
         p=parse_profile(text);p['preferences']=prefs
         with self.tx() as c:
@@ -91,9 +102,9 @@ CREATE INDEX IF NOT EXISTS matches_user ON matches(uid,state);
                 other=c.execute("SELECT 1 FROM matches WHERE uid=? AND id<>? AND (artifact IS NOT NULL OR state IN ('queued','working'))",(uid,mid)).fetchone()
                 if other:raise ValueError('Free preview includes one PDF')
             if feedback and m['revision']>=5:raise ValueError('Revision allowance reached')
-            if m['state']=='ready' and not feedback:return
             j=c.execute('SELECT * FROM jobs WHERE id=?',(m['job'],)).fetchone();fit=rank(json.loads(p['data']),json.loads(j['data'])) if j else None
             if not fit or j['seen']<now-86400:raise ValueError('Job is no longer eligible or needs verification')
+            if m['state']=='ready' and not feedback and m['version']==j['version'] and m['profile_version']==p['version']:return
             c.execute("UPDATE matches SET state='queued',version=?,profile_version=?,fit=?,error=NULL,updated=? WHERE id=?",(j['version'],p['version'],json.dumps(fit),now,mid));c.execute('INSERT INTO tasks(id,match_id,uid,state,created,feedback,revision) VALUES(?,?,?,?,?,?,?)',(uuid.uuid4().hex,mid,uid,'queued',now,feedback,int(bool(feedback))))
     def action(self,uid,mid,action):
         with self.tx() as c:
@@ -118,7 +129,8 @@ CREATE INDEX IF NOT EXISTS matches_user ON matches(uid,state);
             for r in rows:
                 j=json.loads(r['data']);d={k:r[k] for k in ('id','state','created','updated','error','revision','applied')};d['job']=j;d['fit']=json.loads(r['fit']);d['artifact']=json.loads(r['artifact']) if r['artifact'] else None
                 if d['artifact']:d['artifact'].pop('path',None)
-                if d['state']=='ready' and (r['current_version']!=r['version'] or r['seen']<time.time()-86400):d['state']='stale'
+                if d['state'] in ('ready','matched') and (r['current_version']!=r['version'] or r['seen']<time.time()-86400):
+                    d['state']='stale';d['error']='Posting changed or needs re-verification'
                 out.append(d)
             return dict(profile=json.loads(p['data']) if p else None,sprint=dict(s) if s else None,matches=out,mode='demo' if os.getenv('HD_DEMO','1')=='1' else 'approved catalog',ai=os.getenv('HD_ENABLE_AI')=='1')
     def reserve_ai(self,uid):
@@ -134,7 +146,7 @@ CREATE INDEX IF NOT EXISTS matches_user ON matches(uid,state);
             t=c.execute("SELECT * FROM tasks WHERE state='queued' ORDER BY created LIMIT 1").fetchone()
             if not t:return False
             m=c.execute('SELECT * FROM matches WHERE id=?',(t['match_id'],)).fetchone();p=c.execute('SELECT * FROM profiles WHERE uid=?',(t['uid'],)).fetchone();j=c.execute('SELECT * FROM jobs WHERE id=?',(m['job'],)).fetchone() if m else None;s=c.execute('SELECT * FROM sprints WHERE uid=?',(t['uid'],)).fetchone()
-            if not m or not p or not j or m['state']!='queued' or m['profile_version']!=p['version'] or m['version']!=j['version'] or (s and (s['state']!='active' or s['end']<=now)):
+            if not m or not p or not j or m['state']!='queued' or m['profile_version']!=p['version'] or m['version']!=j['version'] or j['seen']<now-86400 or (s and (s['state']!='active' or s['end']<=now)):
                 c.execute("UPDATE tasks SET state='cancelled' WHERE id=?",(t['id'],));
                 if m and m['state']=='queued':c.execute("UPDATE matches SET state='stale',error='Evidence or sprint changed' WHERE id=?",(m['id'],))
                 return True
