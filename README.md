@@ -1,5 +1,9 @@
 # Consolidated staging integration candidate
 
+**[Open the live HuntDone frontend](https://huntdone.outgoingmallard7.chatgpt.site)**
+
+Explore the landing page and interactive workspace preview with fictional matches. Account, resume upload, and payment features are available only through a separate backend deployment.
+
 See [release status](docs/RELEASE_STATUS.md) and [production runbook](docs/PRODUCTION_RUNBOOK.md) for the new PostgreSQL, Stripe, scheduler, auth and AI paths. The original local prototype instructions below remain valid in default demo mode. Historical statements about unimplemented integrations below refer to the prior baseline, not the added staging paths. Live payments remain blocked by default; this is not a certified production launch.
 
 # huntdone.
