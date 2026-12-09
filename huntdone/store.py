@@ -12,7 +12,7 @@ class Store:
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid TEXT,expires REAL);
 CREATE TABLE IF NOT EXISTS profiles(uid TEXT PRIMARY KEY,version INTEGER,data TEXT);
 CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,data TEXT,version TEXT,seen REAL);
-CREATE TABLE IF NOT EXISTS sprints(uid TEXT PRIMARY KEY,start REAL,end REAL,state TEXT,mode TEXT);
+CREATE TABLE IF NOT EXISTS sprints(uid TEXT PRIMARY KEY,"start" REAL,"end" REAL,state TEXT,mode TEXT);
 CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY,uid TEXT,job TEXT,version TEXT,profile_version INTEGER,state TEXT,fit TEXT,created REAL,updated REAL,artifact TEXT,error TEXT,revision INTEGER DEFAULT 0,UNIQUE(uid,job));
 CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,match_id TEXT,uid TEXT,state TEXT,created REAL,lease REAL,attempt INTEGER DEFAULT 0,feedback TEXT,revision INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS applications(uid TEXT,match_id TEXT PRIMARY KEY,applied REAL,status TEXT);

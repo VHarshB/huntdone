@@ -18,10 +18,10 @@ def tick(store):
             except Exception:logging.warning('Approved board refresh failed; existing data retained')
     if not claim(store,'delivery',60):return
     with store.tx() as c:
-        c.execute("UPDATE sprints SET state='expired' WHERE state='active' AND end<=?",(now,))
+        c.execute("""UPDATE sprints SET state='expired' WHERE state='active' AND "end"<=?""",(now,))
         for table,col in [('sessions','expires'),('auth_tokens','expires'),('rate_limits','window')]:
             c.execute(f'DELETE FROM {table} WHERE {col}<?',(now-86400,))
-        sprints=c.execute("SELECT * FROM sprints WHERE state='active' AND mode IN ('paid','test') AND end>?",(now,)).fetchall()
+        sprints=c.execute("""SELECT * FROM sprints WHERE state='active' AND mode IN ('paid','test') AND "end">?""",(now,)).fetchall()
     for s in sprints:
         try:
             uid=s['uid'];day=min(15,int((now-s['start'])//86400)+1)
