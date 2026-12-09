@@ -20,7 +20,7 @@ def rate(store,key,limit,seconds):
     with store.tx() as c:
         r=c.execute('SELECT * FROM rate_limits WHERE key=?',(key,)).fetchone()
         if not r or now-r['window']>=seconds:
-            c.execute('INSERT INTO rate_limits VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET window=excluded.window,hits=excluded.hits',(key,now,1));return True
+            c.execute('INSERT INTO rate_limits VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET "window"=excluded."window",hits=excluded.hits',(key,now,1));return True
         if r['hits']>=limit:return False
         c.execute('UPDATE rate_limits SET hits=hits+1 WHERE key=?',(key,));return True
 

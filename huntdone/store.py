@@ -22,7 +22,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS order_pending ON orders(uid) WHERE state='pend
 CREATE TABLE IF NOT EXISTS payment_events(id TEXT PRIMARY KEY,kind TEXT,created REAL);
 CREATE TABLE IF NOT EXISTS auth_tokens(token TEXT PRIMARY KEY,uid TEXT,kind TEXT,expires REAL);
 CREATE TABLE IF NOT EXISTS verified_users(uid TEXT PRIMARY KEY,verified REAL);
-CREATE TABLE IF NOT EXISTS rate_limits(key TEXT PRIMARY KEY,window REAL,hits INTEGER);
+CREATE TABLE IF NOT EXISTS rate_limits(key TEXT PRIMARY KEY,"window" REAL,hits INTEGER);
 CREATE TABLE IF NOT EXISTS scheduler_runs(name TEXT PRIMARY KEY,started REAL);
 CREATE TABLE IF NOT EXISTS deliveries(uid TEXT,day INTEGER,state TEXT,created REAL,PRIMARY KEY(uid,day));
 CREATE TABLE IF NOT EXISTS credits(match_id TEXT PRIMARY KEY,uid TEXT,state TEXT);

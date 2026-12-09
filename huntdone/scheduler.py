@@ -20,7 +20,7 @@ def tick(store):
     with store.tx() as c:
         c.execute("""UPDATE sprints SET state='expired' WHERE state='active' AND "end"<=?""",(now,))
         for table,col in [('sessions','expires'),('auth_tokens','expires'),('rate_limits','window')]:
-            c.execute(f'DELETE FROM {table} WHERE {col}<?',(now-86400,))
+            c.execute(f'DELETE FROM {table} WHERE "{col}"<?',(now-86400,))
         sprints=c.execute("""SELECT * FROM sprints WHERE state='active' AND mode IN ('paid','test') AND "end">?""",(now,)).fetchall()
     for s in sprints:
         try:
